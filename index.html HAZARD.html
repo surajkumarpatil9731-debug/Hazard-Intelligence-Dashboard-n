@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full-Featured Hazard Intelligence Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass-panel { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); border: 1px solid rgba(255, 255, 255, 0.2); }
+        @keyframes slideInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .slide-in-up { animation: slideInUp 0.6s ease-out forwards; opacity: 0; }
+        .alert-banner { animation: slideInDown 0.5s ease-out forwards; }
+        .hourly-forecast-container::-webkit-scrollbar { height: 6px; }
+        .hourly-forecast-container::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
+        .hourly-forecast-container::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.3); border-radius: 10px; }
+        .loader { width: 48px; height: 48px; border: 5px solid #FFF; border-bottom-color: transparent; border-radius: 50%; display: inline-block; box-sizing: border-box; animation: rotation 1s linear infinite; }
+        @keyframes rotation { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .animated-gradient { background-size: 200% 200%; animation: gradient-animation 15s ease infinite; }
+        @keyframes gradient-animation { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        .prose h5 { font-weight: 700; margin-top: 1rem; margin-bottom: 0.5rem; font-size: 1.1em; } .prose li::marker { color: #93c5fd; }
+        .weather-icon-container { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        .icon.sun { width: 50%; height: 50%; background: #FFD700; border-radius: 50%; box-shadow: 0 0 20px #FFD700; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 20px #FFD700; } 50% { transform: scale(1.05); box-shadow: 0 0 30px #FFD700; } }
+        .icon.cloud { width: 70%; height: 70%; background: #f0f0f0; border-radius: 50%; position: absolute; top: 30%; box-shadow: 0 5px 15px rgba(0,0,0,0.2); animation: drift 5s infinite ease-in-out alternate; }
+        .icon.cloud::before, .icon.cloud::after { content: ''; position: absolute; background: #f0f0f0; border-radius: 50%; }
+        .icon.cloud::before { width: 60%; height: 60%; top: -30%; left: 10%; } .icon.cloud::after { width: 70%; height: 70%; top: -20%; right: 5%; }
+        @keyframes drift { from { transform: translateX(-5px); } to { transform: translateX(5px); } }
+        .icon.rain { position: absolute; bottom: 0; width: 100%; height: 60%; z-index: 2; }
+        .drop { position: absolute; bottom: 100%; width: 2px; height: 10px; background: #7dd3fc; border-radius: 50%; animation: drop 1.2s linear infinite; }
+        .drop:nth-child(1) { left: 15%; animation-delay: -0.2s; } .drop:nth-child(2) { left: 35%; animation-delay: -0.8s; } .drop:nth-child(3) { left: 55%; animation-delay: -0.5s; } .drop:nth-child(4) { left: 75%; animation-delay: -1s; }
+        @keyframes drop { to { transform: translateY(100px); opacity: 0; } }
+        .icon.lightning { position: absolute; bottom: -10%; left: 50%; transform: translateX(-50%); width: 20px; height: 40px; background: #fde047; clip-path: polygon(40% 0, 100% 0, 60% 50%, 100% 50%, 0 100%, 40% 50%, 0 50%); animation: flash 2.5s infinite; opacity: 0; }
+        @keyframes flash { 0%, 100% { opacity: 0; } 50%, 52%, 54% { opacity: 1; } 51%, 53% { opacity: 0; } }
+        #chat-toggle-button { position: fixed; bottom: 2rem; right: 2rem; z-index: 50; }
+        #chat-window { position: fixed; bottom: 6rem; right: 2rem; z-index: 50; transition: all 0.3s ease-in-out; transform-origin: bottom right; }
+        #chat-window.hidden { transform: scale(0); opacity: 0; }
+        #chat-messages { height: 300px; } #chat-messages::-webkit-scrollbar { width: 4px; } #chat-messages::-webkit-scrollbar-thumb { background: #475569; border-radius: 2px; }
+        .user-message { justify-self: end; background-color: #3b82f6; }
+        .bot-message { justify-self: start; background-color: #334155; }
+        .mic-listening::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 50%; background: #3b82f6; animation: mic-pulse 1.5s infinite; z-index: -1; }
+        @keyframes mic-pulse { 0% { transform: scale(1); opacity: 0.5; } 100% { transform: scale(1.8); opacity: 0; } }
+    </style>
+</head>
+<body class="bg-slate-900 text-white">
+    <div id="critical-error-display" class="hidden fixed inset-0 z-[100] bg-red-900 text-white p-4 flex flex-col items-center justify-center">
+        <h1 class="text-3xl font-bold">A Critical Error Occurred</h1>
+        <p class="mt-2 text-center">The application failed to start due to an unexpected script error.</p>
+        <pre id="error-details" class="mt-4 p-4 bg-black/50 rounded-lg text-left text-sm whitespace-pre-wrap w-full max-w-2xl"></pre>
+    </div>
+    <div id="alert-banner" class="hidden fixed top-0 left-0 right: 0; z-50 p-4 text-white shadow-lg alert-banner">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center"><i id="alert-icon" class="text-2xl mr-4"></i><div><h3 id="alert-title" class="font-bold"></h3><p id="alert-message" class="text-sm"></p></div></div>
+            <button id="alert-close-btn" class="text-2xl">&times;</button>
+        </div>
+    </div>
+    <div id="dashboard-app" class="min-h-screen w-full p-4 sm:p-6 lg:p-8 flex items-center justify-center pt-24 sm:pt-8">
+        <div id="loader" class="hidden fixed inset-0 bg-black bg-opacity-60 z-50 flex-col items-center justify-center space-y-4">
+            <div class="loader"></div>
+            <p id="loader-text" class="text-lg font-medium"></p>
+        </div>
+        <div class="w-full max-w-7xl mx-auto opacity-0" id="app-container">
+            <header class="mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight">Hazard Intelligence Dashboard</h1>
+                <form id="search-form" class="relative w-full sm:w-72">
+                    <input id="search-input" type="text" placeholder="Search a city..." class="w-full bg-white/10 placeholder-white/60 border border-white/20 rounded-full py-2 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-sky-400 transition">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-white/60"></i>
+                </form>
+            </header>
+            <div id="error-state" class="hidden text-center glass-panel p-8 rounded-3xl">
+                <h2 class="text-2xl font-bold text-red-400">Failed to Load Data</h2>
+                <p id="error-message" class="mt-2 text-white/80"></p>
+                <p class="mt-4">Please try searching for a different city.</p>
+            </div>
+            <div id="main-content" class="hidden">
+                <main class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <section class="lg:col-span-1 glass-panel rounded-3xl p-6 slide-in-up">
+                        <div class="text-center"><h2 id="city-name" class="text-3xl font-semibold">City</h2><p id="current-date" class="text-white/70">Date</p><div id="weather-icon" class="my-6 w-32 h-32 mx-auto"></div><p id="temperature" class="text-7xl font-bold">--°</p><p id="weather-description" class="text-xl capitalize font-medium mt-2">Weather</p></div>
+                        <div id="atmosphere-details" class="mt-6 pt-6 border-t border-white/20 grid grid-cols-2 gap-4 text-sm"></div>
+                    </section>
+                    <section class="lg:col-span-3 space-y-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="glass-panel rounded-3xl p-6 slide-in-up" style="animation-delay: 0.1s;"><h3 class="text-lg font-semibold mb-4">Hourly Forecast</h3><div id="hourly-forecast" class="hourly-forecast-container flex overflow-x-auto space-x-4 pb-2"></div></div>
+                            <div class="glass-panel rounded-3xl p-6 slide-in-up" style="animation-delay: 0.1s;"><h3 class="text-lg font-semibold mb-4">Health & Wellness</h3><div id="health-vitals" class="space-y-4"></div></div>
+                        </div>
+                        <div class="glass-panel rounded-3xl p-6 slide-in-up" style="animation-delay: 0.2s;"><h3 class="text-lg font-semibold mb-4">5-Day Forecast</h3><div id="daily-forecast" class="space-y-3"></div></div>
+                    </section>
+                </main>
+                <section class="mt-6 glass-panel rounded-3xl p-6 slide-in-up" style="animation-delay: 0.3s;">
+                    <h2 class="text-2xl font-bold mb-4">Regional Hazard Assessment</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="bg-black/20 p-4 rounded-xl"><h3 class="text-lg font-semibold flex items-center"><i class="fa-solid fa-house-crack mr-2 text-amber-400"></i>Earthquakes</h3><div id="earthquake-info" class="mt-2 text-sm min-h-[60px]"></div><button data-hazard="earthquake" class="generate-plan-btn mt-3 text-sm bg-amber-500 hover:bg-amber-600 px-3 py-1.5 rounded-full transition w-full">AI Earthquake Plan</button></div>
+                        <div class="bg-black/20 p-4 rounded-xl"><h3 class="text-lg font-semibold flex items-center"><i class="fa-solid fa-cloud-showers-heavy mr-2 text-blue-400"></i>Floods & Heavy Rain</h3><div id="flood-info" class="mt-2 text-sm min-h-[60px]"></div><button data-hazard="flood" class="generate-plan-btn mt-3 text-sm bg-blue-500 hover:bg-blue-600 px-3 py-1.5 rounded-full transition w-full">AI Flood Plan</button></div>
+                        <div id="evacuation-panel" class="bg-black/20 p-4 rounded-xl hidden"><h3 class="text-lg font-semibold flex items-center"><i class="fa-solid fa-person-shelter mr-2 text-green-400"></i>Evacuation Suggestion</h3><div id="evacuation-info" class="mt-2 text-sm min-h-[60px]"></div><button class="mt-3 text-sm bg-green-500 hover:bg-green-600 px-3 py-1.5 rounded-full transition w-full">Show on Map (simulated)</button></div>
+                    </div>
+                    <div id="safety-plan-container" class="mt-6 bg-black/30 p-4 rounded-xl hidden"><h4 id="safety-plan-title" class="font-semibold text-lg"></h4><div id="safety-plan-content" class="text-white/90 mt-2 text-sm prose max-w-none"></div></div>
+                </section>
+            </div>
+        </div>
+    </div>
+    <div id="chat-widget">
+        <div id="chat-window" class="hidden w-80 glass-panel rounded-2xl shadow-xl"><div class="p-3 bg-white/10 rounded-t-2xl"><h3 class="font-bold text-lg">Hazard AI Assistant</h3></div><div id="chat-messages" class="p-3 overflow-y-auto grid gap-2"><div class="bot-message p-2 rounded-lg max-w-xs">Hello! Ask me about the weather, or say "give me a briefing".</div></div><form id="chat-form" class="p-3 border-t border-white/20 flex gap-2"><button id="mic-btn" type="button" class="relative bg-white/10 w-10 h-10 rounded-full flex-shrink-0"><i class="fa-solid fa-microphone"></i></button><input id="chat-input" type="text" placeholder="Ask a question..." class="flex-grow bg-white/10 rounded-full py-2 px-4 focus:outline-none focus:ring-2 focus:ring-sky-400 transition"><button type="submit" class="bg-sky-500 w-10 h-10 rounded-full flex-shrink-0"><i class="fa-solid fa-paper-plane"></i></button></form></div>
+        <button id="chat-toggle-button" class="w-16 h-16 bg-sky-500 rounded-full shadow-lg text-2xl flex items-center justify-center hover:bg-sky-600 transition"><i class="fa-solid fa-comment-dots"></i></button>
+    </div>
+    <script>
+    window.onerror = (message, source, lineno, colno, error) => {
+        const errorDisplay = document.getElementById('critical-error-display');
+        const errorDetails = document.getElementById('error-details');
+        if (errorDisplay && errorDetails) { errorDetails.textContent = `Error: ${message}\nAt: ${source.split('/').pop()}:${lineno}:${colno}`; errorDisplay.classList.remove('hidden'); }
+        document.getElementById('dashboard-app')?.style.setProperty('display', 'none', 'important');
+        document.getElementById('loader')?.style.setProperty('display', 'none', 'important');
+        return true;
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const weatherApiKey = 'f3f5f72a86557abe66044fa8aeff58ed';
+        
+        const state = { weather: null, forecast: null, air: null, earthquakes: null, city: 'Nipani' };
+
+        const dom = {
+            loader: document.getElementById('loader'), loaderText: document.getElementById('loader-text'),
+            appContainer: document.getElementById('app-container'), mainContent: document.getElementById('main-content'),
+            errorState: document.getElementById('error-state'), errorMessage: document.getElementById('error-message'),
+            alert: { banner: document.getElementById('alert-banner'), icon: document.getElementById('alert-icon'), title: document.getElementById('alert-title'), message: document.getElementById('alert-message'), closeBtn: document.getElementById('alert-close-btn'), },
+            plan: { container: document.getElementById('safety-plan-container'), title: document.getElementById('safety-plan-title'), content: document.getElementById('safety-plan-content'), },
+            evacuation: { panel: document.getElementById('evacuation-panel'), info: document.getElementById('evacuation-info'), },
+            chat: { toggle: document.getElementById('chat-toggle-button'), window: document.getElementById('chat-window'), messages: document.getElementById('chat-messages'), form: document.getElementById('chat-form'), input: document.getElementById('chat-input'), micBtn: document.getElementById('mic-btn'), }
+        };
+
+        const api = {
+            async getWeatherData(lat, lon) {
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${weatherApiKey}&units=metric`);
+                if (!res.ok) throw new Error((await res.json()).message || 'Weather service error.');
+                return res.json();
+            },
+            async getForecastData(lat, lon) {
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${weatherApiKey}&units=metric`);
+                if (!res.ok) throw new Error((await res.json()).message || 'Forecast service error.');
+                return res.json();
+            },
+            async getAirData(lat, lon) {
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${weatherApiKey}`);
+                if (!res.ok) throw new Error((await res.json()).message || 'Air Quality service error.');
+                return res.json();
+            },
+            async getEarthquakeData(lat, lon) {
+                try {
+                    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+                    const res = await fetch(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${lat}&longitude=${lon}&maxradiuskm=500&minmagnitude=4.0&starttime=${sevenDaysAgo}&orderby=time`);
+                    return res.ok ? res.json() : null;
+                } catch (e) {
+                    console.error("Earthquake fetch failed:", e);
+                    return null;
+                }
+            },
+            async getCoordsByCity(city) {
+                const res = await fetch(`https://api.openweathermap.org/geo/1.0/direct?q=${city}&limit=1&appid=${weatherApiKey}`);
+                if (!res.ok) throw new Error('Location service is unavailable.');
+                const data = await res.json();
+                if (data.length > 0) return { lat: data[0].lat, lon: data[0].lon };
+                throw new Error(`City "${city}" not found.`);
+            }
+        };
+
+        const ui = {
+            showLoader(text) { dom.loaderText.textContent = text; dom.loader.classList.remove('hidden'); },
+            hideLoader() { dom.loader.classList.add('hidden'); },
+            showAlert(alert) {
+                dom.alert.banner.className = `fixed top-0 left-0 right-0 z-50 p-4 text-white shadow-lg alert-banner ${alert.color}`;
+                dom.alert.icon.className = `${alert.icon} text-2xl mr-4`;
+                dom.alert.title.textContent = alert.title;
+                dom.alert.message.textContent = alert.message;
+                dom.alert.banner.classList.remove('hidden');
+            },
+            hideAlert() { dom.alert.banner.classList.add('hidden'); },
+            showError(message) {
+                dom.mainContent.classList.add('hidden');
+                dom.errorState.classList.remove('hidden');
+                dom.errorMessage.textContent = message;
+                dom.appContainer.style.opacity = '1';
+            },
+            getWeatherIcon(id, iconCode) {
+                let innerHTML = '';
+                if (!id || !iconCode) { return '<div class="weather-icon-container"><i class="fa-solid fa-question-circle"></i></div>'; }
+                if (id < 300) { innerHTML = '<div class="icon cloud"></div><div class="icon lightning"></div>'; }
+                else if (id < 600) { innerHTML = '<div class="icon cloud"></div><div class="icon rain"><div class="drop"></div><div class="drop"></div><div class="drop"></div><div class="drop"></div></div>'; }
+                else if (id < 700) { innerHTML = '<div class="icon cloud"></div><div class="icon snow"><div class="flake">❄</div><div class="flake">❄</div><div class="flake">❄</div></div>'; }
+                else if (id < 800) { innerHTML = '<div class="icon fog layer-1"></div><div class="icon fog layer-2"></div><div class="icon fog layer-3"></div>'; }
+                else if (id === 800) { innerHTML = '<div class="icon sun"></div>'; } else { innerHTML = '<div class="icon cloud"></div>'; }
+                return `<div class="weather-icon-container">${innerHTML}</div>`;
+            },
+            updateBackground() {
+                 const id = state.weather.weather[0].id;
+                 let bgClass = 'from-slate-800 to-slate-900';
+                 if (id < 600) bgClass = 'from-blue-700 to-slate-800';
+                 else if (id === 800 && state.weather.weather[0].icon.includes('d')) bgClass = 'from-sky-500 to-blue-600';
+                 else if (id > 800) bgClass = 'from-slate-600 to-gray-700';
+                 document.body.className = `text-white transition-colors duration-1000 bg-gradient-to-br ${bgClass} animated-gradient`;
+            },
+            render() {
+                dom.mainContent.classList.remove('hidden'); dom.errorState.classList.add('hidden');
+                const cityName = state.city.split(',')[0].trim().replace(/\b\w/g, l => l.toUpperCase());
+                document.getElementById('city-name').textContent = cityName;
+                document.getElementById('temperature').innerHTML = `${Math.round(state.weather.main.temp)}&deg;`;
+                document.getElementById('weather-description').textContent = state.weather.weather[0].description;
+                const localTime = new Date((state.weather.dt + state.weather.timezone) * 1000).toUTCString();
+                document.getElementById('current-date').textContent = new Date(localTime).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+                document.getElementById('weather-icon').innerHTML = this.getWeatherIcon(state.weather.weather[0].id, state.weather.weather[0].icon);
+
+                const formatTime = (timestamp) => new Date((timestamp + state.weather.timezone) * 1000).toUTCString().slice(-12, -7) + " " + new Date((timestamp + state.weather.timezone) * 1000).toUTCString().slice(-4, -2);
+                document.getElementById('atmosphere-details').innerHTML = `<div class="flex items-center gap-2"><i class="fa-solid fa-droplet w-4 text-center"></i> <span>Humidity: <strong>${state.weather.main.humidity}%</strong></span></div> <div class="flex items-center gap-2"><i class="fa-solid fa-wind w-4 text-center"></i> <span>Wind: <strong>${(state.weather.wind.speed * 3.6).toFixed(1)} km/h</strong></span></div> <div class="flex items-center gap-2"><i class="fa-solid fa-gauge-high w-4 text-center"></i> <span>Pressure: <strong>${state.weather.main.pressure} hPa</strong></span></div> <div class="flex items-center gap-2"><i class="fa-solid fa-arrows-down-to-line w-4 text-center"></i> <span>Feels Like: <strong>${Math.round(state.weather.main.feels_like)}°</strong></span></div> <div class="flex items-center gap-2"><i class="fa-solid fa-sunrise w-4 text-center"></i> <span>Sunrise: <strong>${formatTime(state.weather.sys.sunrise)}</strong></span></div> <div class="flex items-center gap-2"><i class="fa-solid fa-sunset w-4 text-center"></i> <span>Sunset: <strong>${formatTime(state.weather.sys.sunset)}</strong></span></div>`;
+                
+                const aqi = state.air.list[0].main.aqi;
+                let aqiLevel, aqiColor;
+                switch (aqi) { case 1: aqiLevel = 'Good'; aqiColor = 'text-green-400'; break; case 2: aqiLevel = 'Fair'; aqiColor = 'text-yellow-400'; break; case 3: aqiLevel = 'Moderate'; aqiColor = 'text-orange-400'; break; case 4: aqiLevel = 'Poor'; aqiColor = 'text-red-400'; break; case 5: aqiLevel = 'Very Poor'; aqiColor = 'text-purple-400'; break; default: aqiLevel = 'Unknown'; aqiColor = 'text-gray-400'; }
+                document.getElementById('health-vitals').innerHTML = `<div class="flex justify-between items-center text-lg"><span>Air Quality</span><strong class="${aqiColor}">${aqiLevel} (AQI ${aqi})</strong></div><p class="text-sm text-white/60">Air quality is a measure of how clean or polluted the air is.</p>`;
+
+                const timezoneOffset = state.forecast.city.timezone;
+                document.getElementById('hourly-forecast').innerHTML = state.forecast.list.slice(0, 8).map(item => { const hour = new Date((item.dt + timezoneOffset) * 1000).getHours(); const hourFormatted = hour % 12 === 0 ? 12 : hour % 12; const ampm = hour >= 12 ? 'PM' : 'AM'; return `<div class="text-center flex-shrink-0"><p class="text-sm text-white/70">${hourFormatted} ${ampm}</p><div class="w-16 h-16 mx-auto">${this.getWeatherIcon(item.weather[0].id, item.weather[0].icon)}</div><p class="font-semibold">${Math.round(item.main.temp)}&deg;</p></div>`; }).join('');
+                document.getElementById('daily-forecast').innerHTML = state.forecast.list.filter(item => item.dt_txt.includes("12:00:00")).slice(0, 5).map(item => { const day = new Date(item.dt * 1000).toLocaleDateString('en-US', { weekday: 'long' }); return `<div class="flex items-center justify-between"><p class="text-white/80 w-1/3">${day}</p><div class="w-12 h-12">${this.getWeatherIcon(item.weather[0].id, item.weather[0].icon)}</div><p class="font-medium w-1/3 text-right">${Math.round(item.main.temp_max)}&deg; / ${Math.round(item.main.temp_min)}&deg;</p></div>`; }).join('');
+
+                const eqContainer = document.getElementById('earthquake-info');
+                const latestQuake = state.earthquakes?.features?.[0]?.properties;
+                if (latestQuake) { eqContainer.innerHTML = `<p><span class="font-semibold">Recent:</span> Mag ${latestQuake.mag.toFixed(1)} event reported ${latestQuake.place}.</p>`; } 
+                else { eqContainer.innerHTML = `<p class="text-white/70">No significant earthquakes reported nearby in the last 7 days.</p>`; }
+                
+                app.checkAndDisplayAlerts();
+                this.updateBackground();
+                dom.appContainer.style.opacity = '1';
+            }
+        };
+        
+        const app = {
+            async start() {
+                this.bindEvents();
+                await this.loadDataForCity(state.city);
+            },
+            bindEvents() {
+                document.getElementById('search-form').addEventListener('submit', (e) => { e.preventDefault(); const city = document.getElementById('search-input').value.trim(); if (city) this.loadDataForCity(city); e.target.reset(); });
+                dom.alert.closeBtn.addEventListener('click', ui.hideAlert);
+                document.querySelectorAll('.generate-plan-btn').forEach(btn => btn.addEventListener('click', () => this.generateSafetyPlan(btn.dataset.hazard)));
+                dom.chat.toggle.addEventListener('click', () => dom.chat.window.classList.toggle('hidden'));
+                dom.chat.form.addEventListener('submit', (e) => { e.preventDefault(); this.chatbot.handleUserInput(); });
+                this.chatbot.initVoice();
+            },
+            async loadDataForCity(city) {
+                ui.showLoader(`Finding ${city}...`);
+                try {
+                    const { lat, lon } = await api.getCoordsByCity(city);
+                    ui.showLoader('Fetching Environmental Data...');
+                    const [weather, forecast, air, earthquakes] = await Promise.all([
+                        api.getWeatherData(lat, lon), api.getForecastData(lat, lon),
+                        api.getAirData(lat, lon), api.getEarthquakeData(lat, lon)
+                    ]);
+                    state.weather = weather; state.forecast = forecast; state.air = air; state.earthquakes = earthquakes; state.city = city;
+                    ui.render();
+                } catch (e) {
+                    ui.showError(e.message);
+                } finally {
+                    ui.hideLoader();
+                }
+            },
+            async generateSafetyPlan(hazardType) {
+                ui.showLoader(`Generating AI ${hazardType} Plan...`);
+                dom.plan.container.classList.remove('hidden');
+                dom.plan.content.innerHTML = '<div class="loader mx-auto"></div>';
+                dom.plan.title.textContent = `AI ${hazardType.charAt(0).toUpperCase() + hazardType.slice(1)} Safety Plan`;
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                let planHtml = '<h5>Safety Plan could not be generated at this time.</h5>';
+                if (hazardType === 'earthquake') { planHtml = `<h5>Before an Earthquake</h5><ul><li>Secure heavy furniture.</li><li>Identify safe spots (under a sturdy table).</li><li>Prepare an emergency kit.</li></ul><h5>During an Earthquake</h5><ul><li><strong>Drop, Cover, and Hold On!</strong></li><li>If in a car, stop in a clear area.</li></ul><h5>After an Earthquake</h5><ul><li>Check for injuries and hazards (gas, fire).</li><li>Be prepared for aftershocks.</li></ul>`; } 
+                else if (hazardType === 'flood') { planHtml = `<h5>When a Flood is Possible</h5><ul><li>Listen to local updates.</li><li>Move valuables to an upper floor.</li><li>Prepare to evacuate.</li></ul><h5>When a Flood is Imminent</h5><ul><li>Evacuate immediately if told to do so.</li><li>Do not walk or drive through floodwaters.</li></ul><h5>After the Flood</h5><ul><li>Return home only when safe.</li><li>Avoid floodwater.</li></ul>`; }
+                dom.plan.content.innerHTML = planHtml;
+                ui.hideLoader();
+            },
+            checkAndDisplayAlerts() {
+                const weatherId = state.weather.weather[0].id;
+                let alertToShow = null;
+                const latestQuake = state.earthquakes?.features?.[0]?.properties;
+                if (latestQuake && latestQuake.mag >= 4.5) { alertToShow = { title: `Earthquake Alert: Mag ${latestQuake.mag.toFixed(1)}`, message: `A significant earthquake was detected ${latestQuake.place}. Be prepared for aftershocks.`, color: 'bg-red-600', icon: 'fa-solid fa-house-crack' }; }
+                if (!alertToShow && (weatherId < 300 || (weatherId >= 500 && weatherId < 600))) { alertToShow = { title: 'Heavy Rain & Flood Warning', message: `Intense rainfall is occurring, increasing the risk of localized flooding.`, color: 'bg-blue-600', icon: 'fa-solid fa-cloud-showers-heavy' }; }
+                const floodContainer = document.getElementById('flood-info');
+                if (alertToShow) {
+                    ui.showAlert(alertToShow);
+                    this.findSafeEvacuationPoint(state.weather.coord.lat, state.weather.coord.lon);
+                    if (alertToShow.title.includes('Flood')) { floodContainer.innerHTML = `<p class="text-yellow-300 font-semibold">High risk of flooding due to heavy rain. Monitor local advisories.</p>`; }
+                } else {
+                    ui.hideAlert();
+                    floodContainer.innerHTML = `<p class="text-white/70">No immediate flood risk detected.</p>`;
+                    dom.evacuation.panel.classList.add('hidden');
+                }
+            },
+            async findSafeEvacuationPoint(currentLat, currentLon) {
+                dom.evacuation.panel.classList.remove('hidden');
+                dom.evacuation.info.innerHTML = `<p>Searching for safer locations nearby...</p>`;
+                const offsets = [ { dir: 'North', lat: 0.09, lon: 0 }, { dir: 'East', lat: 0, lon: 0.09 }, { dir: 'South', lat: -0.09, lon: 0 }, { dir: 'West', lat: 0, lon: -0.09 }, ];
+                for (const offset of offsets) {
+                    try {
+                        const nearbyWeatherData = await api.getWeatherData(currentLat + offset.lat, currentLon + offset.lon);
+                        const weatherId = nearbyWeatherData.weather[0].id;
+                        const isSafe = !(weatherId < 300 || (weatherId >= 500 && weatherId < 600));
+                        if (isSafe) {
+                            dom.evacuation.info.innerHTML = `<p>Conditions may be safer in nearby areas. Suggestion:</p><p class="font-bold text-green-300 mt-2">${nearbyWeatherData.name}</p><p class="text-xs text-white/60">Approx. 10km ${offset.dir}</p>`;
+                            return;
+                        }
+                    } catch (e) { console.error("Could not check nearby location", e); }
+                }
+                dom.evacuation.info.innerHTML = `<p class="text-amber-300">Could not identify a safer location within 10km. Please monitor official guidance.</p>`;
+            },
+            chatbot: {
+                addMessage(sender, message) {
+                    const messageEl = document.createElement('div');
+                    messageEl.className = `${sender}-message p-2 rounded-lg max-w-xs text-sm`;
+                    messageEl.textContent = message;
+                    dom.chat.messages.appendChild(messageEl);
+                    dom.chat.messages.scrollTop = dom.chat.messages.scrollHeight;
+                },
+                getResponse(userInput) {
+                    const msg = userInput.toLowerCase();
+                    if (msg.includes('briefing') || msg.includes('summary')) {
+                        const dailyForecast = state.forecast.list.filter(item => item.dt_txt.includes("12:00:00"));
+                        const temp = Math.round(state.weather.main.temp); const high = Math.round(dailyForecast[0].main.temp_max); const low = Math.round(dailyForecast[0].main.temp_min); const desc = state.weather.weather[0].description; const rainChance = dailyForecast[0].pop * 100;
+                        let briefing = `Good day! The current temperature is ${temp}°C with ${desc}. Expect a high of ${high}° and a low of ${low}°. There's a ${rainChance}% chance of rain today.`;
+                        const latestQuake = state.earthquakes?.features?.[0]?.properties;
+                        if (latestQuake && latestQuake.mag >= 4.5) { briefing += ` Also, be aware of a recent magnitude ${latestQuake.mag.toFixed(1)} earthquake nearby.`} else { briefing += " No major hazard alerts are active." }
+                        return briefing;
+                    }
+                    if (msg.includes('weather')) { return `It's currently ${Math.round(state.weather.main.temp)}°C with ${state.weather.weather[0].description}.`; }
+                    if (msg.includes('rain')) { return state.forecast.list.filter(item => item.dt_txt.includes("12:00:00"))[0].pop > 0.2 ? `Yes, there's a ${state.forecast.list.filter(item => item.dt_txt.includes("12:00:00"))[0].pop * 100}% chance of rain today.` : "No significant rain is expected today."; }
+                    if (msg.includes('earthquake')) { const latestQuake = state.earthquakes?.features?.[0]?.properties; return latestQuake ? `The latest event was a magnitude ${latestQuake.mag.toFixed(1)} quake at ${latestQuake.place}.` : "No recent significant earthquakes nearby."; }
+                    if (msg.includes('safe') || msg.includes('plan')) { return "For safety, click the 'AI Plan' buttons for detailed, hazard-specific advice."; }
+                    return "You can ask me for a 'daily briefing', or about 'weather', 'rain', and 'earthquakes'.";
+                },
+                handleUserInput() {
+                    const userInput = dom.chat.input.value.trim();
+                    if (!userInput) return;
+                    this.addMessage('user', userInput);
+                    dom.chat.input.value = '';
+                    setTimeout(() => {
+                        const botResponse = this.getResponse(userInput);
+                        this.addMessage('bot', botResponse);
+                    }, 500);
+                },
+                initVoice() {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    if (SpeechRecognition) {
+                        const recognition = new SpeechRecognition();
+                        recognition.continuous = false; recognition.lang = 'en-US'; recognition.interimResults = false;
+                        dom.chat.micBtn.addEventListener('click', () => { recognition.start(); dom.chat.micBtn.classList.add('mic-listening'); });
+                        recognition.onresult = (event) => { const transcript = event.results[0][0].transcript; dom.chat.input.value = transcript; this.handleUserInput(); };
+                        recognition.onend = () => dom.chat.micBtn.classList.remove('mic-listening');
+                        recognition.onerror = (event) => { console.error('Speech recognition error:', event.error); dom.chat.micBtn.classList.remove('mic-listening'); this.addMessage('bot', `Sorry, I couldn't hear you. Error: ${event.error}`); };
+                    } else { dom.chat.micBtn.disabled = true; }
+                }
+            }
+        };
+
+        app.start();
+    });
+    </script>
+</body>
+</html>
+
